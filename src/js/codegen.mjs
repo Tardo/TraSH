@@ -111,12 +111,17 @@ export default class CodeGen {
   }
 
   #emitScope(unit: ASTUnit, ti: number, level: number): void {
-    // Compound scalar assignments cannot introduce bindings or leave stack values.
+    // A scalar update like $x = $x + 1 must resolve $x before storing it.
+    // Like a compound assignment, it cannot introduce a block-local binding.
     const needsFrame = !unit.statements.every(
       stmt =>
         stmt.node === NODE.Assignment &&
         stmt.target?.node === NODE.Variable &&
-        ASSIGNMENT_INSTR.has(stmt.token?.type ?? -1) &&
+        (ASSIGNMENT_INSTR.has(stmt.token?.type ?? -1) ||
+          (stmt.token?.type === LEXER.Assignment &&
+            stmt.value?.node === NODE.Binary &&
+            stmt.value?.left?.node === NODE.Variable &&
+            stmt.value?.left?.name === stmt.target?.name)) &&
         (stmt.token?.type === LEXER.Increment || stmt.token?.type === LEXER.Decrement || this.#isScalar(stmt.value)),
     );
     if (needsFrame) this.#push(INSTRUCTION_TYPE.PUSH_FRAME, ti, level);

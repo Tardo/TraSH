@@ -30,24 +30,27 @@ test.each([
   await expect(machine().execute(program, {}, new Frame())).resolves.toEqual(expected);
 });
 
-test('every instruction limit preserves the same partial writes as the general dispatcher', async () => {
-  const program = parse('$sum = 0; for ($i = 0; $i < 4; $i++) { $sum += $i }; $sum');
-  const read = parse('$sum');
-  const outcome = promise =>
-    promise.then(
-      value => ({value}),
-      error => ({error: error.name}),
-    );
-  for (let maxInstructions = 1; maxInstructions <= 50; maxInstructions++) {
-    const fast = machine();
-    const slow = machine();
-    const frame = new Frame();
-    expect(await outcome(fast.execute(program, {maxInstructions}))).toEqual(
-      await outcome(slow.execute(program, {maxInstructions}, frame)),
-    );
-    expect(await outcome(fast.execute(read))).toEqual(await outcome(slow.execute(read, {}, frame)));
-  }
-});
+test.each(['$sum += $i', '$sum = $sum + $i'])(
+  'every instruction limit preserves partial writes for %s',
+  async assignment => {
+    const program = parse(`$sum = 0; for ($i = 0; $i < 4; $i++) { ${assignment} }; $sum`);
+    const read = parse('$sum');
+    const outcome = promise =>
+      promise.then(
+        value => ({value}),
+        error => ({error: error.name}),
+      );
+    for (let maxInstructions = 1; maxInstructions <= 50; maxInstructions++) {
+      const fast = machine();
+      const slow = machine();
+      const frame = new Frame();
+      expect(await outcome(fast.execute(program, {maxInstructions}))).toEqual(
+        await outcome(slow.execute(program, {maxInstructions}, frame)),
+      );
+      expect(await outcome(fast.execute(read))).toEqual(await outcome(slow.execute(read, {}, frame)));
+    }
+  },
+);
 
 test('cached writes are visible to commands and command mutations are observed on resumption', async () => {
   const vm = new VMachine({processCommandJob: async () => vm.execute(parse('$sum += 100; $sum'))});
@@ -115,4 +118,10 @@ test('legacy STORE_NAME compound assignments still execute', async () => {
     if (instructions[offset] === INSTRUCTION_TYPE.STORE_ADD) instructions[offset] = INSTRUCTION_TYPE.STORE_NAME;
   }
   await expect(machine().execute(program)).resolves.toBe(3);
+});
+
+test('assigning from a different variable keeps the new binding block-local', async () => {
+  const vm = machine();
+  await vm.execute(parse('$x = 1; if (true) { $y = $x + 1 }'));
+  await expect(vm.execute(parse('$y'))).rejects.toMatchObject({name: 'UnknownNameError'});
 });

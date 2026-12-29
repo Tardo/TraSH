@@ -890,6 +890,7 @@ export default class VMachine {
         const operand = view.getInt32(index * INSTRUCTION_SIZE + 1, true);
         switch (opcode) {
           case INSTRUCTION_TYPE.LOAD_NAME:
+          case INSTRUCTION_TYPE.STORE_NAME:
           case INSTRUCTION_TYPE.STORE_ADD:
           case INSTRUCTION_TYPE.STORE_SUBSTRACT:
           case INSTRUCTION_TYPE.STORE_MULTIPLY:
@@ -925,7 +926,8 @@ export default class VMachine {
                 const right = stack[stack.length - 1];
                 if (typeof right !== 'number') return index;
                 stack.pop();
-                if (opcode === INSTRUCTION_TYPE.STORE_ADD) binding.value = value + right;
+                if (opcode === INSTRUCTION_TYPE.STORE_NAME) binding.value = right;
+                else if (opcode === INSTRUCTION_TYPE.STORE_ADD) binding.value = value + right;
                 else if (opcode === INSTRUCTION_TYPE.STORE_SUBSTRACT) binding.value = value - right;
                 else if (opcode === INSTRUCTION_TYPE.STORE_MULTIPLY) binding.value = value * right;
                 else binding.value = value / right;

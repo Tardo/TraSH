@@ -7,6 +7,7 @@ const vm = new VMachine({processCommandJob: async () => null});
 const source = '$sum = 0; for ($i = 0; $i < 1000; $i++) { $sum += $i }; $sum';
 const options = {registeredCmds: vm.getRegisteredCmds()};
 const program = interpreter.parse(source, options);
+const explicit = interpreter.parse(source.replace('$sum += $i', '$sum = $sum + $i'), options);
 async function benchmark() {
   assert.equal(await vm.execute(program), 499500);
   for (const [name, run, count] of [
@@ -21,6 +22,13 @@ async function benchmark() {
       'execute (100 programs, 1000 iterations each)',
       async () => {
         for (let i = 0; i < 100; i++) assert.equal(await vm.execute(program), 499500);
+      },
+      100,
+    ],
+    [
+      'execute explicit assignment (100 programs, 1000 iterations each)',
+      async () => {
+        for (let i = 0; i < 100; i++) assert.equal(await vm.execute(explicit), 499500);
       },
       100,
     ],

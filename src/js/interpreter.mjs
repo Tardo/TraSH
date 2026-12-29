@@ -194,9 +194,7 @@ export default class Interpreter {
     const tokens = [];
     let value = '';
     let in_string = '';
-    let in_array = 0;
-    let in_lblock = 0;
-    let in_block = 0;
+    const closers: Array<string> = [];
     let do_cut = false;
     let prev_char = '';
     let escape_next = false;
@@ -205,7 +203,7 @@ export default class Interpreter {
     const clean_data_len = clean_data.length;
     for (let char_index = 0; char_index < clean_data_len; ++char_index) {
       const char = clean_data[char_index];
-      const in_data_type = in_array || in_block || in_lblock;
+      const in_data_type = closers.length;
       const is_escaped = escape_next;
       escape_next = char === SYMBOLS.ESCAPE && !is_escaped && Boolean(in_string);
       if (!is_escaped) {
@@ -217,27 +215,18 @@ export default class Interpreter {
             do_cut = !in_data_type;
           }
         } else if (!in_string) {
-          if (char === SYMBOLS.ARRAY_START) {
-            if (!in_data_type) {
-              do_cut = true;
+          if (char === SYMBOLS.ARRAY_START || char === SYMBOLS.BLOCK_START || char === SYMBOLS.LOGIC_BLOCK_START) {
+            if (!in_data_type) do_cut = true;
+            if (char === SYMBOLS.ARRAY_START) closers.push(SYMBOLS.ARRAY_END);
+            else if (char === SYMBOLS.BLOCK_START) closers.push(SYMBOLS.BLOCK_END);
+            else closers.push(SYMBOLS.LOGIC_BLOCK_END);
+          } else if (char === SYMBOLS.ARRAY_END || char === SYMBOLS.BLOCK_END || char === SYMBOLS.LOGIC_BLOCK_END) {
+            if (closers[closers.length - 1] === char) {
+              closers.pop();
+            } else if (options.ignoreErrors !== true) {
+              const start = (options.offset ?? 0) + char_index;
+              throw new InvalidTokenError(char, start, start + 1);
             }
-            ++in_array;
-          } else if (in_array && char === SYMBOLS.ARRAY_END) {
-            --in_array;
-          } else if (char === SYMBOLS.BLOCK_START) {
-            if (!in_data_type) {
-              do_cut = true;
-            }
-            ++in_block;
-          } else if (in_block && char === SYMBOLS.BLOCK_END) {
-            --in_block;
-          } else if (char === SYMBOLS.LOGIC_BLOCK_START) {
-            if (!in_data_type) {
-              do_cut = true;
-            }
-            ++in_lblock;
-          } else if (in_lblock && char === SYMBOLS.LOGIC_BLOCK_END) {
-            --in_lblock;
           } else if (!in_data_type) {
             if (
               (!isFalsy(options?.isData) && (char === delimiter || prev_char === delimiter)) ||
@@ -294,7 +283,7 @@ export default class Interpreter {
       value += char;
       prev_char = char;
     }
-    if (options.ignoreErrors !== true && (in_string || in_array || in_block || in_lblock)) {
+    if (options.ignoreErrors !== true && (in_string || closers.length)) {
       const start = (options.offset ?? 0) + clean_data.length - value.length;
       throw new InvalidTokenError(value, start, (options.offset ?? 0) + clean_data.length);
     }

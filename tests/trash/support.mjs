@@ -60,10 +60,13 @@ function resPartnerRecordset(offset, limit) {
   return records;
 }
 
-function registerFixtures(vm) {
+function registerFixtures(vm, onPrint) {
   vm.registerCommand('print', {
     definition: 'Print a message',
-    callback: async (_, kwargs) => kwargs.msg,
+    callback: async (_, kwargs) => {
+      onPrint?.(kwargs.msg);
+      return kwargs.msg;
+    },
     options: noOptions,
     detail: 'Eval parameters and print the result.',
     args: [[ARG.Any, ['m', 'msg'], true, 'The message to print']],
@@ -142,13 +145,13 @@ function registerFixtures(vm) {
   });
 }
 
-export function makeTrash() {
+export function makeTrash({onPrint} = {}) {
   const interpreter = new Interpreter();
   const vmachine = new VMachine({
     processCommandJob: async () => null,
     silent: false,
   });
-  registerFixtures(vmachine);
+  registerFixtures(vmachine, onPrint);
 
   const execute = (source, options = {}, isolatedFrame = false, all = false) =>
     vmachine.execute(

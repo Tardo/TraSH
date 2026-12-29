@@ -568,12 +568,16 @@ export default class ASTParser {
       return {check, body};
     };
 
-    branches.push(readBranch());
-    ++cursor.pos;
-    while (typeof unit.tokens[cursor.pos] !== 'undefined' && unit.tokens[cursor.pos].type === LEXER.Elif) {
+    do {
       branches.push(readBranch());
       ++cursor.pos;
-    }
+      // Only consume line breaks when the same conditional continues.
+      let next = cursor.pos;
+      while (unit.tokens[next]?.raw === SYMBOLS.EOL) ++next;
+      const type = unit.tokens[next]?.type;
+      if (type !== LEXER.Elif && type !== LEXER.Else) break;
+      cursor.pos = next;
+    } while (unit.tokens[cursor.pos].type === LEXER.Elif);
 
     let elseBody: ASTUnit | void;
     const else_token = unit.tokens[cursor.pos];

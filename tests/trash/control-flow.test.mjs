@@ -2,9 +2,48 @@ import {makeTrash} from './support';
 
 describe('ported OdooTerminal TraSH control-flow behavior', () => {
   let trash;
+  let output;
 
   beforeEach(() => {
-    trash = makeTrash();
+    output = [];
+    trash = makeTrash({onPrint: message => output.push(message)});
+  });
+
+  test.each([
+    ['hola', 'lele'],
+    ['otro', 'gholo'],
+  ])('multiline else selects one branch and continues for %s', async (value, expected) => {
+    const source = `$res = "${value}";
+if ($res == "hola") { print "lele" }
+else { print "gholo" }
+print "fin"`;
+    await trash.eval(source);
+    expect(output).toEqual([expected, 'fin']);
+  });
+
+  test('elif and else allow blank lines and indentation', async () => {
+    const source = `if (false) { return "a" }
+
+      elif (false) { return "b" }
+      elif (true) { return "c" }
+      else { return "d" }`;
+    await expect(trash.eval(source)).resolves.toBe('c');
+  });
+
+  test('nested conditionals bind each else to its own if', async () => {
+    const source = `if (true) {
+      if (false) { return "a" }
+      else { return "b" }
+    } else { return "c" }`;
+    await expect(trash.eval(source)).resolves.toBe('b');
+  });
+
+  test('a newline still ends a standalone if', async () => {
+    await expect(trash.eval('if (false) { return 1 }\nprint "fin"')).resolves.toBe('fin');
+  });
+
+  test('an explicit semicolon ends the conditional', () => {
+    expect(() => trash.eval('if (true) { 1 };\nelse { 2 }')).toThrow(/Invalid token 'else'/);
   });
 
   test('test_trash_increment_decrement', async () => {
